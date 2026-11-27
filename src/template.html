@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>올림픽공원 근거 안내</title>
+<meta name="description" content="한국체육산업개발 공공데이터(자주 묻는 질문, 핫뉴스, 스포츠센터 이벤트)에서 답과 근거 날짜를 함께 찾아 주는 검색 페이지">
+<style>
+:root { --bg:#f6f7f9; --card:#fff; --ink:#15202b; --sub:#5b6773; --line:#e3e7ec; --brand:#0b4ea2; --ok:#127a3e; --old:#9a5b00; --oldbg:#fff4e0; --okbg:#e6f5ec; --chip:#eef3fb; --onbrand:#fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0f1418; --card:#182027; --ink:#e8edf2; --sub:#9aa7b3; --line:#2a3540; --brand:#7fb0ff; --ok:#6fd39b; --old:#ffbf66; --oldbg:#3a2a10; --okbg:#123222; --chip:#1e2a36; --onbrand:#0f1418; } }
+:root[data-theme="dark"] { --bg:#0f1418; --card:#182027; --ink:#e8edf2; --sub:#9aa7b3; --line:#2a3540; --brand:#7fb0ff; --ok:#6fd39b; --old:#ffbf66; --oldbg:#3a2a10; --okbg:#123222; --chip:#1e2a36; --onbrand:#0f1418; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; word-break:keep-all; overflow-wrap:break-word; }
+header { background:var(--brand); color:var(--onbrand); padding:28px 16px 22px; }
+.wrap { max-width:880px; margin:0 auto; padding:0 16px; }
+header .wrap { padding:0; }
+h1 { margin:0 0 6px; font-size:26px; letter-spacing:-0.02em; text-wrap:balance; }
+header p { margin:0; opacity:.92; }
+.search { display:flex; gap:8px; margin:20px 0 10px; }
+.search input { flex:1; min-width:0; font:inherit; padding:12px 14px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--ink); }
+.search button { font:inherit; padding:0 18px; border:0; border-radius:10px; background:var(--brand); color:var(--onbrand); cursor:pointer; }
+.chips { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px; }
+.chips button { font:inherit; font-size:14px; padding:6px 12px; border-radius:999px; border:1px solid var(--line); background:var(--chip); color:var(--ink); cursor:pointer; }
+.hint { color:var(--sub); font-size:14px; margin:6px 0 16px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:12px; }
+.top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
+.kind { font-size:12px; font-weight:600; padding:2px 8px; border-radius:6px; background:var(--chip); color:var(--brand); white-space:nowrap; }
+.st { font-size:12px; font-weight:600; padding:2px 8px; border-radius:6px; white-space:nowrap; }
+.st.ended { background:var(--oldbg); color:var(--old); }
+.st.open, .st.upcoming { background:var(--okbg); color:var(--ok); }
+.card h3 { margin:0; font-size:17px; }
+.body { margin:8px 0 0; }
+.src { margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); color:var(--sub); font-size:13px; }
+.src b { color:var(--ink); font-weight:600; }
+.src a { color:var(--brand); }
+.nowrap { white-space:nowrap; }
+footer { color:var(--sub); font-size:13px; padding:24px 0 40px; }
+footer table { border-collapse:collapse; width:100%; margin-top:8px; }
+footer td { border-top:1px solid var(--line); padding:6px 4px; }
+.theme { float:right; font:inherit; font-size:13px; background:transparent; color:inherit; border:1px solid currentColor; border-radius:8px; padding:4px 10px; cursor:pointer; }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<button class="theme" id="theme" type="button" aria-label="화면 밝기 바꾸기">밝기</button>
+<h1>올림픽공원 근거 안내</h1>
+<p>궁금한 것을 적으면 한국체육산업개발이 공개한 데이터에서 답을 찾고, 그 답의 출처와 날짜를 함께 보여 드립니다.</p>
+</div></header>
+<main class="wrap">
+<form class="search" id="f" role="search">
+<input id="q" type="search" placeholder="예) 장미광장은 예약해야 하나요?" aria-label="질문" autocomplete="off">
+<button type="submit">찾기</button>
+</form>
+<div class="chips" id="chips"></div>
+<p class="hint" id="hint"></p>
+<section id="out" aria-live="polite"></section>
+<footer id="foot"></footer>
+</main>
+<script>
+/*DATA*/
+/*SEARCH*/
+const KIND = { faq: "자주 묻는 질문", news: "올림픽공원 공지", event: "스포츠센터 이벤트" };
+const ST = { ended: "지난 안내", open: "진행 중", upcoming: "예정" };
+const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+const ix = buildIndex(DOCS);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function card({ doc }) {
+  const st = status(doc, today);
+  const badge = st === "always" ? "" : `<span class="st ${st}">${ST[st]}${doc.end ? ` · <span class="nowrap">${esc(doc.end)}</span> 종료` : ""}</span>`;
+  const when = doc.start ? `기간 <span class="nowrap">${esc(doc.start)} ~ ${esc(doc.end || "")}</span> · ` : "";
+  const link = doc.url ? ` · <a href="${esc(doc.url)}" target="_blank" rel="noopener">원문 게시판</a>` : "";
+  return `<article class="card"><div class="top"><span class="kind">${KIND[doc.kind]}</span><span class="kind">${esc(doc.place)}</span>${badge}</div>
+<h3>${esc(doc.title)}</h3>${doc.body ? `<p class="body">${esc(doc.body)}</p>` : ""}
+<div class="src">근거: <b>${esc(META.sources[doc.src])}</b> · 번호 ${esc(doc.id)} · ${when}등록일 <span class="nowrap">${esc(doc.reg)}</span>${link}</div></article>`;
+}
+function run(q) {
+  const hits = search(ix, q, 5);
+  document.getElementById("hint").textContent = hits.length ? `“${q}”와 가까운 공개 데이터 ${hits.length}건입니다. 날짜가 지난 안내는 표시를 확인하세요.` : `“${q}”에 맞는 공개 데이터를 찾지 못했습니다. 다른 낱말로 적어 보거나 디지털혁신팀(02-2180-3504)에 문의하세요.`;
+  document.getElementById("out").innerHTML = hits.map(card).join("");
+}
+document.getElementById("f").addEventListener("submit", (e) => { e.preventDefault(); const q = document.getElementById("q").value.trim(); if (q) run(q); });
+for (const ex of ["장미광장 예약", "주차 요금", "자전거 대여", "수영장 회원 등록 이벤트", "경정 관람"]) {
+  const b = document.createElement("button"); b.type = "button"; b.textContent = ex;
+  b.onclick = () => { document.getElementById("q").value = ex; run(ex); };
+  document.getElementById("chips").append(b);
+}
+const rowsHtml = Object.entries(META.sources).map(([k, name]) => `<tr><td>${esc(name)}</td><td class="nowrap">${META.counts[k]}건</td><td class="nowrap">최근 등록 ${esc(META.latest[k])}</td></tr>`).join("");
+document.getElementById("foot").innerHTML = `데이터: 공공데이터포털(data.go.kr) 한국체육산업개발 개방 데이터, 페이지를 만든 날 ${esc(META.built)}. 답은 공개 데이터 원문 그대로이며, 최신 운영 정보는 원문 게시판에서 확인하세요.<table>${rowsHtml}</table>`;
+const root = document.documentElement;
+try { const t = localStorage.getItem("theme"); if (t) root.dataset.theme = t; } catch (e) {}
+document.getElementById("theme").onclick = () => {
+  const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  root.dataset.theme = dark ? "light" : "dark";
+  try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
+};
+</script>
+</body>
+</html>
